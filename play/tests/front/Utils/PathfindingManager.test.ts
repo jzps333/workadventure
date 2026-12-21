@@ -30,14 +30,14 @@ vi.mock("easystarjs", () => ({
 vi.mock("../../../src/front/Phaser/Entity/Character", () => ({
     CHARACTER_BODY_HEIGHT: 16,
     CHARACTER_BODY_OFFSET_X: 0,
-    CHARACTER_BODY_OFFSET_Y: 0,
+    CHARACTER_BODY_OFFSET_Y: 8,
 }));
 
 // Mock math utils
 vi.mock("@workadventure/math-utils", () => ({
     MathUtils: {
         distanceBetween: vi.fn((a, b) => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2)),
-        isBetween: vi.fn((value, min, max) => value >= min && value < max),
+        isBetween: vi.fn((value, min, max) => value >= min && value <= max),
     },
 }));
 
@@ -141,10 +141,14 @@ describe("PathfindingManager", () => {
                     throw new Error("Your start or end point is outside the scope of your grid.");
                 }
                 setTimeout(() => {
-                    callback([
-                        { x: sx, y: sy },
-                        { x: ex, y: ey },
-                    ]);
+                    callback(
+                        mockGrid[ey][ex] === 1
+                            ? null
+                            : [
+                                  { x: sx, y: sy },
+                                  { x: ex, y: ey },
+                              ],
+                    );
                 }, 1);
                 return 1; // instance ID
             });
@@ -154,11 +158,11 @@ describe("PathfindingManager", () => {
         it.each([
             { side: "left of the map", end: { x: -300, y: 80 }, expected: { x: 8, y: 80 } },
             { side: "right of the map", end: { x: 400, y: 80 }, expected: { x: 152, y: 80 } },
-            { side: "above the map", end: { x: 80, y: -300 }, expected: { x: 80, y: 8 } },
-            { side: "below the map", end: { x: 80, y: 400 }, expected: { x: 80, y: 152 } },
-            { side: "past a corner of the map", end: { x: 400, y: 400 }, expected: { x: 152, y: 152 } },
+            { side: "above the map", end: { x: 80, y: -300 }, expected: { x: 80, y: 16 } },
+            { side: "below the map", end: { x: 80, y: 400 }, expected: { x: 80, y: 159 } },
+            { side: "past a corner of the map", end: { x: 400, y: 400 }, expected: { x: 152, y: 159 } },
             { side: "exactly on the right edge", end: { x: 160, y: 80 }, expected: { x: 152, y: 80 } },
-            { side: "exactly on the bottom edge", end: { x: 80, y: 160 }, expected: { x: 80, y: 152 } },
+            { side: "exactly on the bottom edge", end: { x: 80, y: 160 }, expected: { x: 80, y: 159 } },
         ])("should stop on the border tile when the target is $side", async ({ end, expected }) => {
             const path = await pathfindingManager.findPathFromGameCoordinates(start, end, true);
 
@@ -171,6 +175,37 @@ describe("PathfindingManager", () => {
             const path = await pathfindingManager.findPathFromGameCoordinates(start, end, true);
 
             expect(path.at(-1)).toEqual(end);
+        });
+
+        it.each([
+            {
+                side: "right",
+                start: { x: 144, y: 16 },
+                end: { x: 400, y: 112 },
+                blocked: [
+                    [3, 2],
+                    [4, 2],
+                    [4, 3],
+                ],
+            },
+            {
+                side: "bottom",
+                start: { x: 16, y: 144 },
+                end: { x: 112, y: 400 },
+                blocked: [
+                    [2, 3],
+                    [2, 4],
+                    [3, 4],
+                ],
+            },
+        ])("should go to a free tile nearby when the $side border is blocked", async ({ start, end, blocked }) => {
+            mockGrid = Array.from({ length: 5 }, () => [0, 0, 0, 0, 0]);
+            blocked.forEach(([x, y]) => (mockGrid[y][x] = 1));
+            pathfindingManager = new PathfindingManager(mockGrid, tileDimensions);
+
+            const path = await pathfindingManager.findPathFromGameCoordinates(start, end, true);
+
+            expect(path.at(-1)).toEqual({ x: 112, y: 112 }); // Center of tile (3,3)
         });
     });
 
