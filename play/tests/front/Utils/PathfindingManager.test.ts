@@ -37,7 +37,6 @@ vi.mock("../../../src/front/Phaser/Entity/Character", () => ({
 vi.mock("@workadventure/math-utils", () => ({
     MathUtils: {
         distanceBetween: vi.fn((a, b) => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2)),
-        isBetween: vi.fn((value, min, max) => value >= min && value <= max),
     },
 }));
 
