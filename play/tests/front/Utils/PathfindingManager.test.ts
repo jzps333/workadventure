@@ -131,6 +131,49 @@ describe("PathfindingManager", () => {
         });
     });
 
+    describe("Targets outside of the map", () => {
+        const start = { x: 80, y: 80 }; // Center of tile (2,2)
+
+        beforeEach(() => {
+            mockEasyStar.findPath.mockImplementation((sx, sy, ex, ey, callback) => {
+                // Like EasyStar, refuse the tiles that are not in the grid
+                if (mockGrid[ey]?.[ex] === undefined) {
+                    throw new Error("Your start or end point is outside the scope of your grid.");
+                }
+                setTimeout(() => {
+                    callback([
+                        { x: sx, y: sy },
+                        { x: ex, y: ey },
+                    ]);
+                }, 1);
+                return 1; // instance ID
+            });
+        });
+
+        // The map is 160x160 pixels. The 16x16 body of the player must end inside the border tile.
+        it.each([
+            { side: "left of the map", end: { x: -300, y: 80 }, expected: { x: 8, y: 80 } },
+            { side: "right of the map", end: { x: 400, y: 80 }, expected: { x: 152, y: 80 } },
+            { side: "above the map", end: { x: 80, y: -300 }, expected: { x: 80, y: 8 } },
+            { side: "below the map", end: { x: 80, y: 400 }, expected: { x: 80, y: 152 } },
+            { side: "past a corner of the map", end: { x: 400, y: 400 }, expected: { x: 152, y: 152 } },
+            { side: "exactly on the right edge", end: { x: 160, y: 80 }, expected: { x: 152, y: 80 } },
+            { side: "exactly on the bottom edge", end: { x: 80, y: 160 }, expected: { x: 80, y: 152 } },
+        ])("should stop on the border tile when the target is $side", async ({ end, expected }) => {
+            const path = await pathfindingManager.findPathFromGameCoordinates(start, end, true);
+
+            expect(path.at(-1)).toEqual(expected);
+        });
+
+        it("should keep the exact position of a target inside the map", async () => {
+            const end = { x: 140, y: 82 };
+
+            const path = await pathfindingManager.findPathFromGameCoordinates(start, end, true);
+
+            expect(path.at(-1)).toEqual(end);
+        });
+    });
+
     describe("Multiple concurrent pathfinding requests - cancellation behavior", () => {
         it("should cancel previous pathfinding when new request is made", async () => {
             const start = { x: 16, y: 16 };
